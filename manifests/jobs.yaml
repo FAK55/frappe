@@ -1,0 +1,261 @@
+---
+# Initialize Frappe site and install ERPNext
+# Usage: kubectl apply -f manifests/jobs.yaml
+# Note: Run this FIRST before deploying the backend pods
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: frappe-init-site
+  namespace: frappe
+  labels:
+    app: frappe-init
+spec:
+  ttlSecondsAfterFinished: 7200
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: frappe-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: init-site
+        image: frappe/erpnext:latest
+        command: ["/bin/bash", "-c"]
+        args:
+          - |
+            echo "=== Frappe/ERPNext Site Initialization ==="
+
+            # Check if site already exists
+            if [ -d "/home/frappe/frappe-bench/sites/${FRAPPE_SITE_NAME}" ]; then
+              echo "Site ${FRAPPE_SITE_NAME} already exists."
+              echo "Installed apps:"
+              bench --site ${FRAPPE_SITE_NAME} list-apps
+              exit 0
+            fi
+
+            echo "Step 1: Creating new site: ${FRAPPE_SITE_NAME}"
+            bench new-site ${FRAPPE_SITE_NAME} \
+              --db-host ${DB_HOST} \
+              --db-port ${DB_PORT} \
+              --db-name ${DB_NAME} \
+              --db-type mariadb \
+              --db-password ${DB_PASSWORD} \
+              --db-root-password ${MARIADB_ROOT_PASSWORD} \
+              --admin-password ${ADMIN_PASSWORD} \
+              --no-mariadb-socket
+
+            echo "Step 2: Installing ERPNext app..."
+            bench --site ${FRAPPE_SITE_NAME} install-app erpnext
+
+            echo "=== Initialization Complete ==="
+            bench --site ${FRAPPE_SITE_NAME} list-apps
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: MARIADB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: MARIADB_ROOT_PASSWORD
+        - name: ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: ADMIN_PASSWORD
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "3Gi"
+            cpu: "2000m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+# Run migrations for the Frappe site
+# Usage: kubectl apply -f manifests/jobs.yaml
+# To run again: kubectl delete job frappe-migrate -n frappe && kubectl apply -f manifests/jobs.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: frappe-migrate
+  namespace: frappe
+  labels:
+    app: frappe-migration
+spec:
+  # Keep the job for 1 hour after completion for log inspection
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: frappe-migration
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: migrate
+        image: frappe/erpnext:latest
+        command: ["/bin/bash", "-c"]
+        args:
+          - |
+            echo "Starting migration for site: ${FRAPPE_SITE_NAME}"
+            bench --site ${FRAPPE_SITE_NAME} migrate
+            echo "Migration completed successfully"
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: MARIADB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: MARIADB_ROOT_PASSWORD
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+# Clear cache after migrations or updates
+# Usage: kubectl apply -f manifests/jobs.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: frappe-clear-cache
+  namespace: frappe
+  labels:
+    app: frappe-cache
+spec:
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: frappe-cache
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: clear-cache
+        image: frappe/erpnext:latest
+        command: ["/bin/bash", "-c"]
+        args:
+          - |
+            echo "Clearing cache for site: ${FRAPPE_SITE_NAME}"
+            bench --site ${FRAPPE_SITE_NAME} clear-cache
+            echo "Cache cleared successfully"
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+          readOnly: true
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc

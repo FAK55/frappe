@@ -1,0 +1,51 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frappe-backend-service
+  namespace: frappe
+  labels:
+    app: frappe-backend
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+    name: http
+  selector:
+    app: frappe-backend
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frappe-socketio-service
+  namespace: frappe
+  labels:
+    app: frappe-socketio
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9000
+    targetPort: 9000
+    protocol: TCP
+    name: socketio
+  selector:
+    app: frappe-socketio
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+  namespace: frappe
+  labels:
+    app: nginx
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: nginx

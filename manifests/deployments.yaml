@@ -1,0 +1,575 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe-backend
+  namespace: frappe
+  labels:
+    app: frappe-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frappe-backend
+  template:
+    metadata:
+      labels:
+        app: frappe-backend
+    spec:
+      containers:
+      - name: frappe-backend
+        image: frappe/erpnext:latest
+        command: ["bench"]
+        args: ["start"]
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: REDIS_SOCKETIO
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_SOCKETIO
+        - name: SOCKETIO_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: SOCKETIO_PORT
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: ENCRYPTION_KEY
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 5
+          timeoutSeconds: 3
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe-worker-default
+  namespace: frappe
+  labels:
+    app: frappe-worker
+    queue: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frappe-worker
+      queue: default
+  template:
+    metadata:
+      labels:
+        app: frappe-worker
+        queue: default
+    spec:
+      containers:
+      - name: frappe-worker
+        image: frappe/erpnext:latest
+        command: ["bench"]
+        args: ["worker", "--queue", "default"]
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_NAME
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: ENCRYPTION_KEY
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe-worker-short
+  namespace: frappe
+  labels:
+    app: frappe-worker
+    queue: short
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frappe-worker
+      queue: short
+  template:
+    metadata:
+      labels:
+        app: frappe-worker
+        queue: short
+    spec:
+      containers:
+      - name: frappe-worker
+        image: frappe/erpnext:latest
+        command: ["bench"]
+        args: ["worker", "--queue", "short"]
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_NAME
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: ENCRYPTION_KEY
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe-worker-long
+  namespace: frappe
+  labels:
+    app: frappe-worker
+    queue: long
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frappe-worker
+      queue: long
+  template:
+    metadata:
+      labels:
+        app: frappe-worker
+        queue: long
+    spec:
+      containers:
+      - name: frappe-worker
+        image: frappe/erpnext:latest
+        command: ["bench"]
+        args: ["worker", "--queue", "long"]
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_NAME
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: ENCRYPTION_KEY
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe-scheduler
+  namespace: frappe
+  labels:
+    app: frappe-scheduler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frappe-scheduler
+  template:
+    metadata:
+      labels:
+        app: frappe-scheduler
+    spec:
+      containers:
+      - name: frappe-scheduler
+        image: frappe/erpnext:latest
+        command: ["bench"]
+        args: ["schedule"]
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: REDIS_CACHE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_CACHE
+        - name: REDIS_QUEUE
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_QUEUE
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: DB_NAME
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: DB_PASSWORD
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: frappe-secret
+              key: ENCRYPTION_KEY
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+        - name: logs
+          mountPath: /home/frappe/frappe-bench/logs
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: frappe-logs-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frappe-socketio
+  namespace: frappe
+  labels:
+    app: frappe-socketio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frappe-socketio
+  template:
+    metadata:
+      labels:
+        app: frappe-socketio
+    spec:
+      containers:
+      - name: frappe-socketio
+        image: frappe/erpnext:latest
+        command: ["node"]
+        args: ["/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+        ports:
+        - containerPort: 9000
+          name: socketio
+        env:
+        - name: FRAPPE_SITE_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: FRAPPE_SITE_NAME
+        - name: REDIS_SOCKETIO
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: REDIS_SOCKETIO
+        - name: SOCKETIO_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: frappe-config
+              key: SOCKETIO_PORT
+        volumeMounts:
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+          readOnly: true
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "500m"
+        livenessProbe:
+          tcpSocket:
+            port: 9000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: 9000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx
+  namespace: frappe
+  labels:
+    app: nginx
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:alpine
+        ports:
+        - containerPort: 8080
+          name: http
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d/default.conf
+          subPath: nginx.conf
+        - name: sites
+          mountPath: /home/frappe/frappe-bench/sites
+          readOnly: true
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /api/method/ping
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /api/method/ping
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: nginx-config
+      - name: sites
+        persistentVolumeClaim:
+          claimName: frappe-sites-pvc

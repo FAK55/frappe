@@ -1,0 +1,43 @@
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: frappe-headers
+  namespace: frappe
+spec:
+  headers:
+    customRequestHeaders:
+      X-Forwarded-Proto: "http"
+    customResponseHeaders:
+      X-Frame-Options: "SAMEORIGIN"
+      X-Content-Type-Options: "nosniff"
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: frappe-buffering
+  namespace: frappe
+spec:
+  buffering:
+    maxRequestBodyBytes: 52428800  # 50MB
+    memRequestBodyBytes: 2097152   # 2MB
+    maxResponseBodyBytes: 52428800 # 50MB
+    memResponseBodyBytes: 2097152  # 2MB
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: frappe-ingressroute
+  namespace: frappe
+spec:
+  entryPoints:
+    - web  # HTTP entry point (SSL offloaded externally)
+  routes:
+  - match: Host(`frappe.example.com`)
+    kind: Rule
+    middlewares:
+    - name: frappe-headers
+    - name: frappe-buffering
+    services:
+    - name: nginx-service
+      port: 80
